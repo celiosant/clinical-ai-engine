@@ -3,7 +3,19 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from db import execute_read, execute_query
 
+# 1. Configuração da página (DEVE ser o primeiro comando)
 st.set_page_config(page_title="Prontuários", page_icon="📋", layout="wide")
+
+# ==========================================
+# 2. BARREIRA DE SEGURANÇA
+# ==========================================
+if "autenticado" not in st.session_state or not st.session_state.autenticado:
+    st.error("⚠️ Acesso negado. Por favor, faça login na página **Início** para acessar este menu.")
+    st.stop() # Interrompe a leitura do arquivo aqui
+
+# ==========================================
+# 3. CÓDIGO DA PÁGINA (Só roda se passar da barreira)
+# ==========================================
 st.title("Gestão de Prontuários")
 
 tab_listar, tab_inserir = st.tabs(["Listar", "Novo Prontuário"])

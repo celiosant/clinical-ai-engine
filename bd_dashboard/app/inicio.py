@@ -2,15 +2,54 @@ import streamlit as st
 import sys
 import os
 
-sys.path.insert(0, os.path.dirname(__file__))
-from db import get_connection, execute_read
-
+# 1. Configuração da página (DEVE ser o primeiro comando Streamlit)
 st.set_page_config(
     page_title="Prontuário Ágil - Dashboard",
     page_icon="🏥",
     layout="wide",
 )
 
+sys.path.insert(0, os.path.dirname(__file__))
+from db import get_connection, execute_read
+
+# ==========================================
+# 2. SISTEMA DE AUTENTICAÇÃO CENTRALIZADO
+# ==========================================
+if "autenticado" not in st.session_state:
+    st.session_state.autenticado = False
+
+if not st.session_state.autenticado:
+    # Cria colunas para centralizar o formulário no meio da tela
+    _, col_login, _ = st.columns([1, 1.5, 1])
+    
+    with col_login:
+        st.write("") 
+        st.write("")
+        st.markdown("<h1 style='text-align: center;'>🏥 Prontuário Ágil</h1>", unsafe_allow_html=True)
+        
+        # Container com borda para o formulário
+        with st.container(border=True):
+            st.markdown("<h3 style='text-align: center; margin-top: 0;'>🔒 Acesso Restrito</h3>", unsafe_allow_html=True)
+            
+            usuario = st.text_input("Usuário", placeholder="Digite admin")
+            senha = st.text_input("Senha", type="password", placeholder="Digite admin123")
+            
+            # Botão destacado que ocupa toda a largura do container
+            botão_entrar = st.button("Entrar", type="primary", use_container_width=True)
+
+            if botão_entrar:
+                if usuario == "admin" and senha == "admin123":
+                    st.session_state.autenticado = True
+                    st.success("Acesso autorizado!")
+                    st.rerun()
+                else:
+                    st.error("Usuário ou senha incorretos.")
+                    
+    st.stop() # Bloqueia o resto do código se não estiver logado
+
+# ==========================================
+# 3. SEU DASHBOARD (Só roda se autenticado)
+# ==========================================
 st.title("Prontuário Ágil — Dashboard de Gestão")
 st.markdown("Sistema de gestão de clínica médica com análise de dados públicos do CNES/DataSUS.")
 

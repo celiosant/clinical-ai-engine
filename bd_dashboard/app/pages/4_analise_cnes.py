@@ -4,10 +4,26 @@ import plotly.express as px
 import re
 import unicodedata
 import sys, os
+from langchain_community.utilities import SQLDatabase
+from langchain_groq import ChatGroq
+from langchain_community.agent_toolkits import create_sql_agent
+# ---------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from db import execute_read
 
+# 1. Configuração da página (DEVE ser o primeiro comando)
 st.set_page_config(page_title="Análise CNES", page_icon="📊", layout="wide")
+
+# ==========================================
+# 2. BARREIRA DE SEGURANÇA
+# ==========================================
+if "autenticado" not in st.session_state or not st.session_state.autenticado:
+    st.error("⚠️ Acesso negado. Por favor, faça login na página **Início** para acessar este menu.")
+    st.stop() # Interrompe a leitura do arquivo aqui
+
+# ==========================================
+# 3. CÓDIGO DA PÁGINA (Só roda se passar da barreira)
+# ==========================================
 st.title("Análise de Dados Públicos — CNES/DataSUS")
 st.markdown("""
 Dados do Cadastro Nacional de Estabelecimentos de Saúde — **Rio Grande do Norte** (Abril/2026).
@@ -356,3 +372,68 @@ if not df_view.empty:
         }),
         use_container_width=True, hide_index=True,
     )
+    st.divider()
+
+# ============================================================
+# SEÇÃO 6 — ASSISTENTE VIRTUAL (IA)
+# ============================================================
+st.header("6. Assistente Inteligente de Dados")
+st.markdown("Faça perguntas em linguagem natural sobre a base de dados pública do CNES. A Inteligência Artificial traduzirá sua pergunta para SQL e buscará a resposta em tempo real.")
+
+# Inicializa o histórico de mensagens na sessão do Streamlit
+if "mensagens_chat" not in st.session_state:
+    st.session_state.mensagens_chat = []
+
+# Renderiza o histórico de mensagens na tela
+for msg in st.session_state.mensagens_chat:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# Caixa de texto para o usuário digitar a pergunta
+if prompt := st.chat_input("Ex: Quantos estabelecimentos de saúde existem no município de NATAL?"):
+    
+    # Exibe a pergunta do usuário
+    st.session_state.mensagens_chat.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    # Exibe a resposta do assistente com um ícone de carregamento
+    with st.chat_message("assistant"):
+        with st.spinner("Analisando o banco de dados..."):
+            try:
+                # 1. Configura a conexão e o LLM
+                mysql_uri = "mysql+pymysql://root:admin123@127.0.0.1:3306/clinica_db"
+                db = SQLDatabase.from_uri(mysql_uri)
+                llm = ChatGroq(
+                    model="llama-3.3-70b-versatile", 
+                    temperature=0, 
+                    api_key="cachorrocaramelo" # <-- Insira sua chave aqui
+                )
+                
+                # 2. Cria o agente SQL (verbose=False para não poluir o terminal, já que o usuário final não vê o console)
+                agente = create_sql_agent(llm=llm, db=db, agent_type="tool-calling", verbose=False)
+                
+                # 3. Engenharia de Prompt: Instruções de contexto + Pergunta do usuário
+                prompt_enriquecido = f"""
+                Você é um assistente de banco de dados de saúde pública do Brasil (CNES).
+                Regras OBRIGATÓRIAS:
+                1. SEMPRE responda em Português do Brasil.
+                2. Quando o usuário falar "hospital", "clínica" ou "estabelecimento", ele se refere à tabela `estabelecimento_cnes`.
+                3. Quando o usuário falar "especialidade", ele se refere à coluna `cbo` da tabela `profissional_cnes`.
+                4. Quando o usuário falar "médico" ou "profissional", ele se refere à tabela `profissional_cnes`.
+                
+                Pergunta do usuário: {prompt}
+                """
+                
+                # Invoca o agente usando o nosso prompt turbinado
+                resposta_agente = agente.invoke({"input": prompt_enriquecido})
+                resposta_texto = resposta_agente["output"]
+                
+                # 4. Mostra na tela e salva no histórico
+                st.markdown(resposta_texto)
+                st.session_state.mensagens_chat.append({"role": "assistant", "content": resposta_texto})
+                
+            except Exception as e:
+                erro_msg = f"Desculpe, encontrei um erro ao acessar o banco de dados: {e}"
+                st.error(erro_msg)
+                st.session_state.mensagens_chat.append({"role": "assistant", "content": erro_msg})
